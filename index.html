@@ -413,146 +413,60 @@ document.getElementById('plant-image').addEventListener('click', () => playSound
 </script>
 
 
-<!-- START: Telegram nickname prompt (added by ChatGPT) -->
-<style id="tg-name-style">
-#tg-name-modal{position:fixed;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999}
-#tg-name-modal .box{background:#fff;padding:18px;border-radius:10px;max-width:420px;width:92%;box-shadow:0 6px 24px rgba(0,0,0,0.25);font-family:Arial,Helvetica,sans-serif}
-#tg-name-modal label{display:block;margin-bottom:8px;font-weight:600}
-#tg-name-modal input{width:100%;padding:10px;margin-bottom:12px;border:1px solid #ddd;border-radius:6px}
-#tg-name-modal .row{display:flex;gap:10px;justify-content:flex-end}
-#tg-name-modal button{padding:10px 14px;border-radius:8px;border:0;background:#3b82f6;color:#fff;font-weight:600;cursor:pointer}
-#tg-name-modal button.secondary{background:#e5e7eb;color:#111}
-#player-name-display{font-weight:700}
+
+
+
+<!-- AUTO TELEGRAM USERNAME (WebApp) -->
+<style>
+#player-name-display {
+  position:absolute;
+  top:10px;
+  left:50%;
+  transform:translateX(-50%);
+  font-size:1.2rem;
+  font-weight:700;
+  color:#ffd700;
+  text-shadow:0 0 8px rgba(255,215,0,0.8);
+  z-index:1000;
+}
 </style>
 
-<div id="tg-name-modal" style="display:none" aria-hidden="true">
-  <div class="box" role="dialog" aria-modal="true" aria-labelledby="tg-name-title">
-    <div id="tg-name-title" style="font-size:18px;margin-bottom:8px">Привет! Как твой Telegram-ник?</div>
-    <label for="tg-name-input">Введите ник без @</label>
-    <input id="tg-name-input" type="text" placeholder="например: ivan_petrov" maxlength="64" />
-    <div style="font-size:13px;color:#444;margin-bottom:10px">Ник сохранится локально и будет использован как имя игрока в игре.</div>
-    <div class="row">
-      <button class="secondary" id="tg-name-cancel">Отменить</button>
-      <button id="tg-name-save">Сохранить</button>
-    </div>
-  </div>
-</div>
+<div id="player-name-display"></div>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 (function(){
-  // Helper: ensure display element exists
-  function ensurePlayerNameElem(){
-    var el = document.getElementById('playerName');
-    if(!el){
-      // try to find header or toolbar to place name
-      var target = document.querySelector('header') || document.body;
-      el = document.createElement('div');
-      el.id = 'playerName';
-      el.style.cssText = 'position:relative;display:inline-block;margin:8px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.06);backdrop-filter:blur(2px);font-family:Arial,Helvetica,sans-serif';
-      target.insertBefore(el, target.firstChild);
+
+  function setName(name){
+    const el = document.getElementById('player-name-display');
+    if(el) el.textContent = name;
+    try { localStorage.setItem('tg_username', name); } catch(e){}
+  }
+
+  let tgName = null;
+
+  try {
+    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe) {
+        const user = Telegram.WebApp.initDataUnsafe.user;
+        if (user && user.username) tgName = user.username;
     }
-    return el;
+  } catch (e) {
+    console.warn("Telegram WebApp username error", e);
   }
 
-  function displayName(name){
-    var el = ensurePlayerNameElem();
-    el.textContent = name ? (name) : '';
-    el.setAttribute('title', name || '');
-    el.id = 'playerName';
-    // Also set a more visible element if exists
-    var pd = document.getElementById('player-name-display');
-    if(pd) pd.textContent = name;
-  }
-
-  function tryUpsertToSupabase(username){
-    // If supabase client exists on window, try to upsert into 'players' table
-    try {
-      if(window.supabase && typeof window.supabase.from === 'function'){
-        // attempt to use a players table with id=anon or similar; this will not break if table absent
-        var payload = { username: username, updated_at: new Date().toISOString() };
-        // If you have a user id in window.userId or window.authUserId, include it
-        var userId = window.userId || (window.auth && window.auth.user && window.auth.user.id) || null;
-        if(userId) payload.id = userId;
-        window.supabase.from('players').upsert(payload).then(function(){ /* noop */ }).catch(function(e){ console.warn('supabase upsert failed', e); });
-      }
-    } catch(err){
-      console.warn('upsert supabase error', err);
-    }
-  }
-
-  function openModal(){
-    var modal = document.getElementById('tg-name-modal');
-    if(!modal) return;
-    modal.style.display = 'flex';
-    modal.setAttribute('aria-hidden','false');
-    document.getElementById('tg-name-input').focus();
-  }
-  function closeModal(){
-    var modal = document.getElementById('tg-name-modal');
-    if(!modal) return;
-    modal.style.display = 'none';
-    modal.setAttribute('aria-hidden','true');
-  }
-
-  // Load from localStorage
-  var stored = null;
-  try{ stored = localStorage.getItem('tg_username'); }catch(e){ stored = null; }
-  if(stored){
-    displayName(stored);
+  if (tgName) {
+      setName(tgName);
   } else {
-    // Wait a tick for DOM ready
-    if(document.readyState === 'loading'){
-      document.addEventListener('DOMContentLoaded', function(){ openModal(); });
-    } else {
-      openModal();
-    }
+      let stored = localStorage.getItem('tg_username');
+      if(!stored){
+          stored = "player_" + Math.random().toString(36).slice(2,8);
+      }
+      setName(stored);
   }
 
-  // Wire buttons
-  document.addEventListener('click', function(e){
-    if(!e.target) return;
-    if(e.target.id === 'tg-name-save'){
-      var v = document.getElementById('tg-name-input').value.trim();
-      if(v.length === 0){
-        // If empty, keep modal open but show simple shake
-        var box = document.querySelector('#tg-name-modal .box');
-        if(box){ box.style.transition = 'transform 0.08s'; box.style.transform = 'translateX(-6px)'; setTimeout(function(){ box.style.transform = 'translateX(6px)'; setTimeout(function(){ box.style.transform=''; },80); },80); }
-        return;
-      }
-      try{ localStorage.setItem('tg_username', v); }catch(e){ console.warn('cannot access localStorage', e); }
-      displayName(v);
-      tryUpsertToSupabase(v);
-      closeModal();
-    } else if(e.target.id === 'tg-name-cancel'){
-      closeModal();
-    }
-  }, false);
-
-  // Also allow pressing Enter in input
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Enter' && document.activeElement && document.activeElement.id === 'tg-name-input'){
-      e.preventDefault();
-      var v = document.getElementById('tg-name-input').value.trim();
-      if(v.length === 0) return;
-      try{ localStorage.setItem('tg_username', v); }catch(e){}
-      displayName(v);
-      tryUpsertToSupabase(v);
-      closeModal();
-    }
-  }, false);
-
-  // Expose function for programmatic set/get
-  window.getTelegramUsername = function(){ try{ return localStorage.getItem('tg_username'); }catch(e){ return null; } };
-  window.setTelegramUsername = function(u){ try{ localStorage.setItem('tg_username', u); displayName(u); tryUpsertToSupabase(u); return true; }catch(e){ return false; } };
-
-  // If later supabase becomes available, try to sync
-  setTimeout(function(){
-    var s = window.getTelegramUsername && window.getTelegramUsername();
-    if(s) tryUpsertToSupabase(s);
-  }, 3000);
 })();
 </script>
-<!-- END: Telegram nickname prompt (added by ChatGPT) -->
+<!-- END AUTO TELEGRAM USERNAME -->
 
 </body>
 </html>
